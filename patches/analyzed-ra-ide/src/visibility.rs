@@ -1,11 +1,21 @@
-use std::{any::Any, fmt, panic::RefUnwindSafe, sync::Arc};
+use std::{
+    any::Any,
+    fmt,
+    panic::RefUnwindSafe,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use ide_db::base_db::CrateView;
 
 use crate::{Analysis, AnalysisHost};
 
+#[derive(Default)]
 pub(crate) struct AnalysisGuard {
-    _guard: Box<dyn Any + Send + Sync + RefUnwindSafe>,
+    value: Option<Box<dyn Any + Send + Sync + RefUnwindSafe>>,
+    cancelled: Option<Arc<AtomicBool>>,
 }
 
 impl fmt::Debug for AnalysisGuard {
@@ -19,15 +29,25 @@ impl Analysis {
         mut self,
         guard: impl Any + Send + Sync + RefUnwindSafe + 'static,
     ) -> Analysis {
-        self.guard = Some(AnalysisGuard {
-            _guard: Box::new(guard),
-        });
+        self.guard.value = Some(Box::new(guard));
         self
     }
 
     pub fn guard<T: Any>(&self) -> Option<&T> {
-        let guard: &dyn Any = self.guard.as_ref()?._guard.as_ref();
+        let guard: &dyn Any = self.guard.value.as_deref()?;
         guard.downcast_ref()
+    }
+
+    // Some handlers discard cancelled subqueries while collecting their results.
+    pub fn track_cancellation(&mut self) -> impl Fn() -> bool + use<> {
+        let cancelled = self.guard.cancelled.get_or_insert_default().clone();
+        move || cancelled.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn mark_cancelled(&self) {
+        if let Some(flag) = &self.guard.cancelled {
+            flag.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -43,7 +63,7 @@ impl AnalysisHost {
                 .clone()
                 .with_snapshot_activity(activity)
                 .with_crate_view(view),
-            guard: None,
+            guard: Default::default(),
         }
     }
 }

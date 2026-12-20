@@ -9,16 +9,14 @@ pub(crate) fn on_with_thread_intent<const RUSTFMT: bool>(
     f: impl FnOnce(ide::Cancellable<GlobalStateSnapshot>) -> Task,
 ) -> impl FnOnce() -> Task {
     move || {
-        let world = world.activate(RUSTFMT);
-        if RUSTFMT {
+        let mut world = world.activate(RUSTFMT);
+        let (false, Ok(snapshot)) = (RUSTFMT, &mut world) else {
             return f(world);
-        }
-        let snapshot = world
-            .as_ref()
-            .ok()
-            .map(|world| world.shared.snapshot_token(&world.analysis));
+        };
+        let token = snapshot.shared.snapshot_token(&snapshot.analysis);
+        let cancelled = snapshot.analysis.track_cancellation();
         let task = f(world);
-        if snapshot.is_some_and(|snapshot| snapshot.replay_after_write()) {
+        if cancelled() && token.replay_after_write() {
             Task::Retry(request)
         } else {
             task

@@ -22,19 +22,24 @@ fn patch_ide_source(source: &mut Source) -> Result<(), Box<dyn Error>> {
         .mount_module("mod visibility", "visibility.rs")?;
     source
         .select(item("Analysis"))?
-        .add_field("guard: Option<crate::visibility::AnalysisGuard>")?;
-    source
-        .select(item("AnalysisHost::analysis").record("Analysis"))?
-        .add_field("guard: None")?;
-    source
-        .select(item("Analysis::from_ra_fixture_with_on_cursor").record("Analysis"))?
-        .add_field("guard: None")?;
+        .add_field("guard: crate::visibility::AnalysisGuard")?;
+    for constructor in [
+        "AnalysisHost::analysis",
+        "Analysis::from_ra_fixture_with_on_cursor",
+    ] {
+        source
+            .select(item(constructor).record("Analysis"))?
+            .add_field("guard: Default::default()")?;
+    }
     source
         .select(item("AnalysisHost::trigger_garbage_collection").call("hir::collect_ty_garbage"))?
         .set_value("self.db.request_garbage_collection()")?;
     source
         .select(item("Analysis::source_root_id").call("source_root_id"))?
         .wrap("{ let root = _; db.source_root(root).source_root(db).base.unwrap_or(root) }")?;
+    source
+        .select(item("Analysis::with_db").call("Cancelled::catch"))?
+        .wrap("_.inspect_err(|_| self.mark_cancelled())")?;
 
     Ok(())
 }
