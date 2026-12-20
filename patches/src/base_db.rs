@@ -29,6 +29,14 @@ pub(super) fn patch(sources: &mut PackageDir) -> Result<(), Box<dyn Error>> {
 
 fn patch_input(source: &mut Source) -> Result<(), Box<dyn Error>> {
     source
+        .select(item("SourceRoot"))?
+        .add_field("pub base: Option<SourceRootId>")?;
+    for constructor in ["SourceRoot::new_local", "SourceRoot::new_library"] {
+        source
+            .select(item(constructor).record("SourceRoot"))?
+            .add_field("base: None")?;
+    }
+    source
         .select(item("CrateData"))?
         .add_field("pub proc_macro: Option<variants::ProcMacroArtifact>")?;
     source

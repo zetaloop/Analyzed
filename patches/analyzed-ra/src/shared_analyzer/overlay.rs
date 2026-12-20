@@ -593,11 +593,12 @@ impl SharedWorld {
 
             for (base_source_root, file_set) in files_by_root {
                 let base = db.source_root(base_source_root).source_root(db);
-                let root = if base.is_library {
+                let mut root = if base.is_library {
                     SourceRoot::new_library(file_set)
                 } else {
                     SourceRoot::new_local(file_set)
                 };
+                root.base = Some(base_source_root);
                 roots.push(root);
             }
         }

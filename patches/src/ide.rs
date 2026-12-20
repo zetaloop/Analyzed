@@ -32,6 +32,9 @@ fn patch_ide_source(source: &mut Source) -> Result<(), Box<dyn Error>> {
     source
         .select(item("AnalysisHost::trigger_garbage_collection").call("hir::collect_ty_garbage"))?
         .set_value("self.db.request_garbage_collection()")?;
+    source
+        .select(item("Analysis::source_root_id").call("source_root_id"))?
+        .wrap("{ let root = _; db.source_root(root).source_root(db).base.unwrap_or(root) }")?;
 
     Ok(())
 }
