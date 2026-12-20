@@ -112,7 +112,7 @@ impl crate::global_state::GlobalState {
                 .collect::<Vec<_>>();
 
             let sync_start = Instant::now();
-            let sync = match shared.sync_open_files(open_files, generation_changed) {
+            let sync = match shared.sync_open_files(open_files) {
                 Ok(sync) => sync,
                 Err(error) => {
                     tracing::error!("failed to sync shared analyzer overlay: {error}");

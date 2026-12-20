@@ -31,6 +31,21 @@ impl ActiveSessionOverlay {
     pub(super) fn file_ids(&self) -> impl Iterator<Item = FileId> + '_ {
         self.layer.0.files_by_id.keys().copied()
     }
+
+    fn can_update(&self, files: &[(VfsPath, String, LineEndings)]) -> bool {
+        if self.open_files.is_empty() {
+            return false;
+        }
+        let keys: BTreeSet<_> = files.iter().map(|(path, _, _)| path_key(path)).collect();
+        self.open_files.is_subset(&keys)
+            && keys.difference(&self.open_files).all(|key| {
+                self.files_by_path.get(key).is_some_and(|file| {
+                    self.open_files.iter().any(|old| {
+                        self.files_by_path[old].base_source_root == file.base_source_root
+                    })
+                })
+            })
+    }
 }
 
 struct PreparedOverlayFile {
@@ -61,8 +76,7 @@ pub(super) struct ActiveOverlayFile {
 impl SharedAnalyzerRuntime {
     pub(crate) fn sync_open_files(
         &self,
-        files: Vec<(VfsPath, String, LineEndings)>,
-        force_rebuild: bool,
+        mut files: Vec<(VfsPath, String, LineEndings)>,
     ) -> anyhow::Result<SharedOverlaySync> {
         let _overlay_update = self
             .session
@@ -89,19 +103,27 @@ impl SharedAnalyzerRuntime {
                     || world.base_line_endings(self.workspace_ids(), base_file)
                         != Some(*line_endings)
             });
+            let overlay = &world.session_overlays[&self.session_id()];
             if !overlay_needed {
-                if world
-                    .session_overlays
-                    .get(&self.session_id())
-                    .is_none_or(|overlay| overlay.files_by_path.is_empty())
-                {
+                if overlay.files_by_path.is_empty() {
                     self.refresh_session_cache(&world);
                     return Ok(SharedOverlaySync::default());
                 }
                 PreparedSessionOverlay::Rebuild(BTreeMap::new())
-            } else if !force_rebuild
-                && world.can_update_session_overlay(self.session_id(), self.workspace_ids(), &files)
-            {
+            } else if overlay.can_update(&files) {
+                // Base writes already rebuild active overlays before notifying the session.
+                files.retain(|(path, text, endings)| {
+                    let key = path_key(path);
+                    let file = &overlay.files_by_path[&key];
+                    !overlay.open_files.contains(&key)
+                        || file.display_path != *path
+                        || file.text.as_ref() != text
+                        || file.line_endings != *endings
+                });
+                if files.is_empty() {
+                    self.refresh_session_cache(&world);
+                    return Ok(SharedOverlaySync::default());
+                }
                 PreparedSessionOverlay::Update(files)
             } else {
                 let files = world.prepare_session_overlay_files(
@@ -109,16 +131,6 @@ impl SharedAnalyzerRuntime {
                     self.workspace_ids(),
                     files,
                 )?;
-                if !force_rebuild
-                    && !world.session_overlay_changed(
-                        self.session_id(),
-                        self.workspace_ids(),
-                        &files,
-                    )
-                {
-                    self.refresh_session_cache(&world);
-                    return Ok(SharedOverlaySync::default());
-                }
                 PreparedSessionOverlay::Rebuild(files)
             }
         };
@@ -128,25 +140,24 @@ impl SharedAnalyzerRuntime {
             .world
             .lock()
             .map_err(|error| anyhow::format_err!("shared world mutex is poisoned: {error}"))?;
-        let sync = match files {
+        let removed_files = match files {
             PreparedSessionOverlay::Update(files) => {
-                world.update_session_overlay(self.session_id(), files)
+                world.update_session_overlay(self.session_id(), files);
+                Vec::new()
             }
-            PreparedSessionOverlay::Rebuild(files) => world.sync_session_overlay(
-                self.session_id(),
-                self.workspace_ids(),
-                files,
-                force_rebuild,
-            )?,
+            PreparedSessionOverlay::Rebuild(files) => {
+                world.sync_session_overlay(self.session_id(), self.workspace_ids(), files)?
+            }
         };
-        if sync.changed {
-            self.session
-                .overlay_generation
-                .fetch_add(1, Ordering::SeqCst);
-            ide_db::gc::changed();
-        }
+        self.session
+            .overlay_generation
+            .fetch_add(1, Ordering::SeqCst);
+        ide_db::gc::changed();
         self.refresh_session_cache(&world);
-        Ok(sync)
+        Ok(SharedOverlaySync {
+            changed: true,
+            removed_files,
+        })
     }
 
     pub(super) fn file_writer(&self) -> SharedAnalyzerWritePermit {
@@ -157,50 +168,23 @@ impl SharedAnalyzerRuntime {
 }
 
 impl SharedWorld {
-    fn can_update_session_overlay(
-        &self,
-        session_id: u64,
-        workspaces: &[WorkspaceId],
-        files: &[(VfsPath, String, LineEndings)],
-    ) -> bool {
-        let Some(overlay) = self.session_overlays.get(&session_id) else {
-            return false;
-        };
-        if overlay.workspaces != workspaces || overlay.open_files.is_empty() {
-            return false;
-        }
-        let keys: BTreeSet<_> = files.iter().map(|(path, _, _)| path_key(path)).collect();
-        if keys == overlay.open_files {
-            return true;
-        }
-        overlay.open_files.is_subset(&keys)
-            && keys.difference(&overlay.open_files).all(|key| {
-                overlay.files_by_path.get(key).is_some_and(|file| {
-                    overlay.open_files.iter().any(|old| {
-                        overlay.files_by_path[old].base_source_root == file.base_source_root
-                    })
-                })
-            })
-    }
-
     fn update_session_overlay(
         &mut self,
         session_id: u64,
         files: Vec<(VfsPath, String, LineEndings)>,
-    ) -> SharedOverlaySync {
+    ) {
         let overlay = self
             .session_overlays
             .get_mut(&session_id)
             .expect("shared analyzer session overlay must exist");
         let mut change = ChangeWithProcMacros::default();
-        let mut changed = false;
         for (path, text, line_endings) in files {
             let key = path_key(&path);
             let file = overlay
                 .files_by_path
                 .get_mut(&key)
                 .expect("shared analyzer overlay file must exist");
-            changed |= overlay.open_files.insert(key);
+            overlay.open_files.insert(key);
             if path != file.display_path {
                 let mapped = Arc::make_mut(&mut overlay.layer.0)
                     .files_by_id
@@ -208,67 +192,17 @@ impl SharedWorld {
                     .expect("overlay file must be mapped");
                 mapped.path = path.clone();
                 file.display_path = path;
-                changed = true;
             }
             if file.text.as_ref() != text {
                 file.text = triomphe::Arc::from(text.as_str());
                 change.change_file(file.overlay_file, Some(text));
-                changed = true;
             }
             if file.line_endings != line_endings {
                 file.line_endings = line_endings;
                 Arc::make_mut(&mut overlay.layer.1).insert(file.overlay_file, line_endings);
-                changed = true;
             }
         }
-        if changed {
-            self.host.apply_change(change);
-        }
-        SharedOverlaySync {
-            changed,
-            removed_files: Vec::new(),
-        }
-    }
-
-    fn session_overlay_changed(
-        &self,
-        session_id: u64,
-        workspaces: &[WorkspaceId],
-        files: &BTreeMap<String, PreparedOverlayFile>,
-    ) -> bool {
-        let db = self.host.raw_database();
-        let overlay_needed = files.values().filter(|file| file.is_open).any(|file| {
-            file.base_file.is_none_or(|base_file| {
-                db.file_text(base_file).text(db) != &file.text
-                    || self.base_line_endings(workspaces, base_file) != Some(file.line_endings)
-            })
-        });
-        let old_overlay = self.session_overlays.get(&session_id);
-        if !overlay_needed {
-            return old_overlay.is_some_and(|overlay| !overlay.files_by_path.is_empty());
-        }
-
-        let expected_open_files = files.values().filter(|file| file.is_open).count();
-        let Some(old_overlay) = old_overlay else {
-            return true;
-        };
-        if old_overlay.files_by_path.len() != files.len()
-            || old_overlay.open_files.len() != expected_open_files
-        {
-            return true;
-        }
-
-        files.iter().any(|(key, file)| {
-            let active_changed = old_overlay.files_by_path.get(key).is_none_or(|active| {
-                active.text != file.text
-                    || active.line_endings != file.line_endings
-                    || active.path != file.path
-                    || active.display_path != file.display_path
-                    || active.base_source_root != file.base_source_root
-            });
-            let open_changed = old_overlay.open_files.contains(key) != file.is_open;
-            active_changed || open_changed
-        })
+        self.host.apply_change(change);
     }
 
     fn sync_session_overlay(
@@ -276,12 +210,7 @@ impl SharedWorld {
         session_id: u64,
         workspaces: &[WorkspaceId],
         files: BTreeMap<String, PreparedOverlayFile>,
-        force_rebuild: bool,
-    ) -> anyhow::Result<SharedOverlaySync> {
-        if !force_rebuild && !self.session_overlay_changed(session_id, workspaces, &files) {
-            return Ok(SharedOverlaySync::default());
-        }
-
+    ) -> anyhow::Result<Vec<FileId>> {
         let db = self.host.raw_database();
         let overlay_needed = files.values().filter(|file| file.is_open).any(|file| {
             file.base_file.is_none_or(|base_file| {
@@ -345,12 +274,7 @@ impl SharedWorld {
         self.populate_overlay_crates(&mut overlay)?;
 
         self.session_overlays.insert(session_id, overlay);
-        let removed_file_ids = self.rebuild_overlay_inputs(removed)?;
-
-        Ok(SharedOverlaySync {
-            changed: true,
-            removed_files: removed_file_ids,
-        })
+        self.rebuild_overlay_inputs(removed)
     }
 
     fn prepare_session_overlay_files(
@@ -572,7 +496,7 @@ impl SharedWorld {
 
         for (session_id, workspaces, files) in overlays {
             let files = self.prepare_session_overlay_files(session_id, &workspaces, files)?;
-            self.sync_session_overlay(session_id, &workspaces, files, true)?;
+            self.sync_session_overlay(session_id, &workspaces, files)?;
         }
 
         Ok(())
