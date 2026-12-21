@@ -655,10 +655,6 @@ impl SharedAnalyzerRegistry {
         (snapshots, world.map(|w| w.loaded_workspaces.len()))
     }
 
-    pub(crate) fn request_gc(&self) {
-        ide_db::gc::request();
-    }
-
     fn collect_garbage(&self) {
         let state = self
             .state

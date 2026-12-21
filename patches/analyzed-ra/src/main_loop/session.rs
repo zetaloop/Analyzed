@@ -252,10 +252,6 @@ impl crate::global_state::GlobalState {
         self.publish_diagnostics(uri, version, diagnostics);
     }
 
-    pub(crate) fn mark_prime_caches_gc(&mut self) {
-        crate::shared_analyzer::shared_analyzer_registry().request_gc();
-    }
-
     pub(crate) fn handle_event(&mut self, event: super::Event) {
         self.shared.set_busy(true);
         self._handle_event(event);

@@ -750,16 +750,21 @@ fn patch_main_loop_source(source: &mut Source) -> Result<(), Box<dyn Error>> {
     }
 
     source
-        .select(
-            item("GlobalState::_handle_event")
-                .arm("PrimeCachesProgress::End")
-                .call("trigger_garbage_collection"),
-        )?
-        .set_value("self.mark_prime_caches_gc()")?;
+        .select(item("GlobalState::collect_garbage"))?
+        .remove()?;
     let event = item("GlobalState::_handle_event");
     source
         .select(
-            event.clone().region(
+            event
+                .clone()
+                .arm("PrimeCachesProgress::End")
+                .call("Some")
+                .has(root().call("collect_garbage")),
+        )?
+        .set_value("{ ide_db::gc::request(); None::<Duration> }")?;
+    source
+        .select(
+            event.region(
                 root().binding("current_revision").before(),
                 root()
                     .if_expr()
@@ -768,12 +773,6 @@ fn patch_main_loop_source(source: &mut Source) -> Result<(), Box<dyn Error>> {
             ),
         )?
         .remove()?;
-    source
-        .select(event.clone().binding("gc_elapsed"))?
-        .set_value("None::<Duration>")?;
-    source
-        .select(event.binding("gc_elapsed"))?
-        .set_binding("gc_elapsed")?;
     source
         .select(
             item("GlobalState::_handle_event")
