@@ -1,6 +1,6 @@
-# analyzed
+# Analyzed
 
-`analyzed` is a drop-in replacement for rust-analyzer that runs analysis in a shared background daemon. Each connected client runs an upstream rust-analyzer session loop against the same analysis database.
+Analyzed is a drop-in replacement for rust-analyzer that runs analysis in a shared background daemon. Each connected client runs an upstream rust-analyzer session loop against the same analysis database.
 
 Each release pins one upstream `ra_ap_*` version and passes the upstream test suites. External editor behavior, configuration, CLI subcommands, and diagnostics match standalone `rust-analyzer`.
 

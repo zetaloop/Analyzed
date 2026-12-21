@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Shared rust-analyzer daemon service for analyzed"
+description = "Shared rust-analyzer daemon for Analyzed"
 
 [dependencies]
 analyzed-ipc.workspace = true

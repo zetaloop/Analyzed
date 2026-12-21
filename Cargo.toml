@@ -12,7 +12,7 @@ version = "0.7.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/zetaloop/analyzed"
+repository = "https://github.com/zetaloop/Analyzed"
 
 [workspace.dependencies]
 analyzed-daemon = { path = "crates/analyzed-daemon", version = "=0.7.0" }

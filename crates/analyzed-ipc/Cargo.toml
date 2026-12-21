@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "IPC protocol for analyzed"
+description = "IPC protocol for Analyzed"
 
 [dependencies]
 serde_json.workspace = true

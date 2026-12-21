@@ -16,7 +16,9 @@ fn main() -> Result<()> {
     let patches = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = patches.join("target/out");
     let project: Manifest = toml::from_str(include_str!("../../Cargo.toml"))?;
-    let version = project["workspace"]["package"]["version"].as_str().unwrap();
+    let package = &project["workspace"]["package"];
+    let version = package["version"].as_str().unwrap();
+    let repository = package["repository"].as_str().unwrap();
     let root = Package::load(env!("CARGO_MANIFEST_PATH"))?.dependency("ra_ap_rust-analyzer")?;
     let hir = root.dependency("hir")?;
     let ide_db = root.dependency("ide-db")?;
@@ -66,13 +68,10 @@ fn main() -> Result<()> {
         );
         sources.manifest(|manifest| {
             let info = table(manifest, "package");
-            info.insert(
-                "repository".into(),
-                project["workspace"]["package"]["repository"].clone(),
-            );
+            info.insert("repository".into(), repository.into());
             info.insert(
                 "description".into(),
-                format!("The analyzed build of {}", package.data().name).into(),
+                format!("Patched build of {} for Analyzed", package.data().name).into(),
             );
             info.insert("readme".into(), "README.md".into());
             table(manifest, "lib").insert("test".into(), parity.into());
@@ -112,7 +111,7 @@ fn main() -> Result<()> {
         fs::write(
             sources.path("README.md")?,
             format!(
-                "# {name}\n\nPatched build of [`{upstream}`](https://crates.io/crates/{upstream}) `{upstream_version}` for [analyzed](https://github.com/zetaloop/analyzed).\n\nPublished as an internal dependency of `analyzed`; external projects should depend on `{upstream}` directly.\n"
+                "# {name}\n\nPatched build of [`{upstream}`](https://crates.io/crates/{upstream}) `{upstream_version}` for [Analyzed]({repository}).\n\nThis crate is an internal dependency of `analyzed`. For other projects, use `{upstream}` directly.\n"
             ),
         )?;
         for file in ["LICENSE-APACHE", "LICENSE-MIT"] {

@@ -1,3 +1,3 @@
 # analyzed-ipc
 
-Wire protocol and status structures exchanged between [analyzed](https://github.com/zetaloop/analyzed) clients and its background daemon.
+Wire protocol and status structures exchanged between [Analyzed](https://github.com/zetaloop/Analyzed) clients and the background daemon.

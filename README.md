@@ -1,8 +1,8 @@
-# <img height="80" alt="analyzed logo" src="https://raw.githubusercontent.com/zetaloop/analyzed/HEAD/analyzed.svg" />
+# <img height="80" alt="Analyzed logo" src="https://raw.githubusercontent.com/zetaloop/Analyzed/HEAD/analyzed.svg" />
 
-`analyzed` is a drop-in replacement for [rust-analyzer](https://github.com/rust-lang/rust-analyzer) that runs analysis through a shared daemon.
+Analyzed is a drop-in replacement for [rust-analyzer](https://github.com/rust-lang/rust-analyzer) that runs analysis through a shared daemon.
 
-Standalone rust-analyzer loads the standard library and dependencies separately for each editor window. `analyzed` shares a single analysis database across windows, even when projects use different toolchains, targets, or Cargo features.
+Standalone rust-analyzer loads the standard library and dependencies separately for each editor window. Analyzed shares a single analysis database across windows, even when projects use different toolchains, targets, or Cargo features.
 
 ## Installation
 
@@ -25,9 +25,9 @@ Each release pins a single rust-analyzer release; `cargo patches` generates the 
 
 Point your editor's rust-analyzer binary setting at `analyzed`. The first session starts the daemon in the background automatically.
 
-Each editor session starts its tools with the environment it inherited from the editor. For workspace loading, checks, and tests, `analyzed` applies `cargo.extraEnv`, then looks for Cargo in `CARGO`, `PATH`, and `$CARGO_HOME/bin`, in that order. `check.extraEnv` applies only to checks.
+Each editor session starts its tools with the environment it inherited from the editor. For workspace loading, checks, and tests, Analyzed applies `cargo.extraEnv`, then looks for Cargo in `CARGO`, `PATH`, and `$CARGO_HOME/bin`, in that order. `check.extraEnv` applies only to checks.
 
-The daemon stays running after editors close, and new sessions attach to an existing daemon if one is already listening. Run `analyzed stop` before upgrading `analyzed` so the running daemon exits and the next session launches the new binary.
+The daemon stays running after editors close, and new sessions attach to an existing daemon if one is already listening. Run `analyzed stop` before upgrading Analyzed so the running daemon exits and the next session launches the new binary.
 
 ```sh
 analyzed status              # print daemon and session state as JSON

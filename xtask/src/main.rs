@@ -6,7 +6,7 @@ use xshell::Shell;
 mod dist;
 
 #[derive(Debug, Parser)]
-#[command(about = "Build tasks for analyzed")]
+#[command(about = "Build tasks for Analyzed")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
