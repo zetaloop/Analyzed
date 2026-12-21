@@ -18,7 +18,7 @@ Each release pins one upstream `ra_ap_*` version and passes the upstream test su
 
 ## Patching
 
-`patches/` is the standalone Cargo workspace that generates the 18 `analyzed-ra*` backend crates into `patches/target/out/`. Modules under `patches/src/` apply structural edits to the published `ra_ap_*` sources through `override`, and `patches/analyzed-ra*/` holds additional Rust modules mounted into those packages. The product workspace depends on their registry versions and switches to the local build with `--config patches/local.toml`.
+`patches/` is the standalone Cargo workspace that generates the `analyzed-ra*` backend crates into `patches/target/out/`. `Workspace::derive` includes the crates between the edited packages and rust-analyzer in the upstream dependency graph. Modules under `patches/src/` apply structural edits to the published `ra_ap_*` sources through `override`, and `patches/analyzed-ra*/` holds additional Rust modules mounted into those packages. The product workspace depends on their registry versions and switches to the local build with `--config patches/local.toml`.
 
 Keep modifications to upstream code minimal and structural:
 
@@ -75,7 +75,7 @@ actionlint -verbose
 - `crates/analyzed`: CLI binary (`status`, `stop`, `daemon`, stdio-to-daemon LSP proxy, and upstream CLI forwarding).
 - `crates/analyzed-daemon`: background listener, client session management, and daemon lifecycle.
 - `crates/analyzed-ipc`: wire protocol and status structures.
-- `patches`: generator workspace that produces the 18 patched `analyzed-ra*` crates.
+- `patches`: generator workspace for the `analyzed-ra*` backend crates.
 - `xtask`: release packaging (`cargo xtask dist`, taking `--training-dir` on PGO targets) and CI job matrix generation (`cargo xtask matrix`).
 
 ## Release

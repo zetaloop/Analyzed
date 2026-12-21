@@ -7,8 +7,8 @@ publish = false
 exclude = ["target/out"]
 
 [package.metadata.upstream]
-release = "v0.3.3146"
-tag = "2026-12-07"
+release = "v0.3.3162"
+tag = "2026-12-21"
 
 [dependencies]
 override = "0.9"
@@ -17,4 +17,4 @@ toml = { version = "1.2", features = ["preserve_order"] }
 ureq = "3.6.0"
 
 [target.'cfg(any())'.dependencies]
-ra_ap_rust-analyzer = { version = "=0.0.370", features = ["dhat"] }
+ra_ap_rust-analyzer = { version = "=0.0.373", features = ["dhat"] }
