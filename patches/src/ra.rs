@@ -1283,13 +1283,18 @@ fn patch_slow_tests(sources: &mut PackageDir) -> Result<(), Box<dyn Error>> {
         })?;
     }
     sources.edit(slow_tests.join("cli.rs"), |source| {
-        let ssr = item("ssr_preserves_crlf");
-        source
-            .select(ssr.clone().call("toolchain::command").macro_call("env"))?
-            .set_value("\"rust-analyzer\"")?;
-        source
-            .select(ssr.call("output"))?
-            .forward("crate::test_support::ssr_output", &[])
+        for test in [
+            "ssr_preserves_crlf",
+            "scip_enclosing_range_is_only_on_definitions",
+        ] {
+            source
+                .select(item(test).call("toolchain::command").macro_call("env"))?
+                .set_value("\"rust-analyzer\"")?;
+            source
+                .select(item(test).call("output"))?
+                .forward("crate::test_support::cli_output", &[])?;
+        }
+        Ok(())
     })?;
     sources.edit(slow_tests.join("support.rs"), |source| {
         source
