@@ -82,6 +82,9 @@ fn main() -> Result<()> {
                 "analyzed-ra-project-model" => {
                     table(manifest, "dependencies").insert("same-file".into(), "1".into());
                 }
+                "analyzed-ra-vfs-notify" => {
+                    manifest["dependencies"]["notify"]["version"] = "9.0.1".into();
+                }
                 "analyzed-ra" => {
                     manifest["package"]["build"] = false.into();
                     manifest.remove("bin");
