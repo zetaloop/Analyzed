@@ -151,8 +151,10 @@ fn main() -> Result<()> {
 
 // Cargo supplies CARGO_BIN_EXE only for binaries in the test's own package.
 fn split_tests(workspace: &Workspace, sources: &mut PackageDir, dir: &Path) -> Result<()> {
+    let package = sources.package().clone();
+    let lib = &package.library()?.name;
     let backend = workspace
-        .dependency(sources.package())
+        .dependency(&package)
         .ok_or("missing rust-analyzer")?;
     fs::create_dir(dir)?;
     fs::rename(sources.path("tests")?, dir.join("tests"))?;
@@ -171,7 +173,14 @@ fn split_tests(workspace: &Workspace, sources: &mut PackageDir, dir: &Path) -> R
         bin.insert("path".into(), "tests/driver.rs".into());
         bin.insert("test".into(), false.into());
         suite["test"][0]["name"] = "lsp_parity".into();
-        table(&mut suite, "dependencies").insert("ra_ap_rust_analyzer".into(), backend.into());
+        table(&mut suite, "dependencies").insert(lib.clone(), backend.into());
+        let features = table(&mut suite, "features");
+        for (name, deps) in &package.data().features {
+            let deps = features.entry(name).or_insert_with(|| deps.clone().into());
+            deps.as_array_mut()
+                .unwrap()
+                .push(format!("{lib}/{name}").into());
+        }
         fs::write(dir.join("Cargo.toml"), toml::to_string(&suite)?)?;
         Ok(())
     })
