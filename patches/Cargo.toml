@@ -14,7 +14,7 @@ tag = "2026-12-28"
 override = "0.9"
 serde_json = "1.0.157"
 toml = { version = "1.2", features = ["preserve_order"] }
-ureq = "3.6.0"
+ureq = "3.6.1"
 
 [target.'cfg(any())'.dependencies]
 ra_ap_rust-analyzer = { version = "=0.0.374", features = ["dhat"] }
