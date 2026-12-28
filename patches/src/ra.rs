@@ -38,19 +38,6 @@ pub(super) fn patch(sources: &mut PackageDir) -> Result<(), Box<dyn Error>> {
     })?;
     sources.edit("src/config.rs", patch_config_source)?;
     sources.edit("src/discover.rs", patch_discover_source)?;
-    sources.edit("src/cli/ssr.rs", |source| {
-        source.select(item("Ssr::run").body())?.extract(
-            "pub fn run_in(self, path: &std::path::Path) -> anyhow::Result<()>",
-            &["&std::env::current_dir()?"],
-        )?;
-        source
-            .select(
-                item("Ssr::run_in")
-                    .call("load_workspace_at")
-                    .argument("root"),
-            )?
-            .set_value("path")
-    })?;
     sources.edit("src/diagnostics.rs", patch_diagnostics_source)?;
     sources.edit("src/flycheck.rs", |source| {
         source.select(item("FlycheckActor::check_command").call("path"))?
@@ -1282,20 +1269,6 @@ fn patch_slow_tests(sources: &mut PackageDir) -> Result<(), Box<dyn Error>> {
                 .redirect("crate::test_support::skip_slow_tests")
         })?;
     }
-    sources.edit(slow_tests.join("cli.rs"), |source| {
-        for test in [
-            "ssr_preserves_crlf",
-            "scip_enclosing_range_is_only_on_definitions",
-        ] {
-            source
-                .select(item(test).call("toolchain::command").macro_call("env"))?
-                .set_value("\"rust-analyzer\"")?;
-            source
-                .select(item(test).call("output"))?
-                .forward("crate::test_support::cli_output", &[])?;
-        }
-        Ok(())
-    })?;
     sources.edit(slow_tests.join("support.rs"), |source| {
         source
             .select(root().import("main_loop"))?

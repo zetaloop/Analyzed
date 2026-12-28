@@ -11,44 +11,6 @@ pub(crate) fn lines_match(expected: &str, actual: &str) -> bool {
     crate::support::_original_lines_match(&expected, actual)
 }
 
-pub(crate) struct Output {
-    pub(crate) status: Status,
-    pub(crate) stderr: Vec<u8>,
-}
-
-pub(crate) struct Status(bool);
-
-impl Status {
-    pub(crate) fn success(&self) -> bool {
-        self.0
-    }
-}
-
-pub(crate) fn cli_output(cmd: &std::process::Command) -> anyhow::Result<Output> {
-    use ra_ap_rust_analyzer::cli::flags::{RustAnalyzer, RustAnalyzerCmd};
-
-    let args = cmd.get_args().map(ToOwned::to_owned).collect();
-    let cwd = cmd
-        .get_current_dir()
-        .ok_or_else(|| anyhow::anyhow!("missing command working directory"))?;
-    let result = match RustAnalyzer::from_vec(args)?.subcommand {
-        RustAnalyzerCmd::Ssr(command) => command.run_in(cwd),
-        RustAnalyzerCmd::Scip(mut command) => {
-            command.path = cwd.join(command.path);
-            command.output = Some(cwd.join(command.output.unwrap_or_else(|| "index.scip".into())));
-            command.run()
-        }
-        other => anyhow::bail!("unexpected command: {other:?}"),
-    };
-    Ok(Output {
-        status: Status(result.is_ok()),
-        stderr: result
-            .err()
-            .map(|error| format!("{error:#}").into_bytes())
-            .unwrap_or_default(),
-    })
-}
-
 pub(crate) fn normalize_uri(mut uri: String) -> String {
     let Some(path_start) = uri.find("file://").map(|index| index + "file://".len()) else {
         return uri;

@@ -85,11 +85,6 @@ fn main() -> Result<()> {
                 "analyzed-ra-vfs-notify" => {
                     manifest["dependencies"]["notify"]["version"] = "9.0.1".into();
                 }
-                "analyzed-ra" => {
-                    manifest["package"]["build"] = false.into();
-                    manifest.remove("bin");
-                    manifest["test"][0]["name"] = "lsp_parity".into();
-                }
                 _ => {}
             }
             let dev = match name {
@@ -125,10 +120,18 @@ fn main() -> Result<()> {
         Ok(())
     };
     workspace.patch(out, |dir| {
+        let parity = dir.path("parity")?;
         for (name, sources) in dir.members() {
             edit_member(name, sources)?;
+            if name == "analyzed-ra" {
+                split_tests(&workspace, sources, &parity)?;
+            }
         }
         dir.manifest(|manifest| {
+            manifest["workspace"]["members"]
+                .as_array_mut()
+                .unwrap()
+                .push("parity".into());
             manifest.insert("profile".into(), project["profile"].clone());
             Ok(())
         })?;
@@ -150,6 +153,34 @@ fn main() -> Result<()> {
         {
             return Err("could not resolve the patched workspace".into());
         }
+        Ok(())
+    })
+}
+
+// Cargo supplies CARGO_BIN_EXE only for binaries in the test's own package.
+fn split_tests(workspace: &Workspace, sources: &mut PackageDir, dir: &Path) -> Result<()> {
+    let backend = workspace
+        .dependency(sources.package())
+        .ok_or("missing rust-analyzer")?;
+    fs::create_dir(dir)?;
+    fs::rename(sources.path("tests")?, dir.join("tests"))?;
+    sources.manifest(|manifest| {
+        manifest["package"]["build"] = false.into();
+        let mut suite = manifest.clone();
+        manifest.remove("bin");
+        manifest.remove("test");
+
+        let info = table(&mut suite, "package");
+        info.insert("name".into(), "lsp-parity".into());
+        info.insert("publish".into(), false.into());
+        info.remove("readme");
+        suite.remove("lib");
+        let bin = suite["bin"][0].as_table_mut().unwrap();
+        bin.insert("path".into(), "tests/driver.rs".into());
+        bin.insert("test".into(), false.into());
+        suite["test"][0]["name"] = "lsp_parity".into();
+        table(&mut suite, "dependencies").insert("ra_ap_rust_analyzer".into(), backend.into());
+        fs::write(dir.join("Cargo.toml"), toml::to_string(&suite)?)?;
         Ok(())
     })
 }
