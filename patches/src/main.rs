@@ -135,15 +135,7 @@ fn main() -> Result<()> {
             manifest.insert("profile".into(), project["profile"].clone());
             Ok(())
         })?;
-        fs::copy(
-            patches.join("workspace/clippy.toml"),
-            dir.path("clippy.toml")?,
-        )?;
-        fs::create_dir_all(dir.path(".cargo")?)?;
-        fs::write(
-            dir.path(".cargo/config.toml")?,
-            "[env]\nCARGO_WORKSPACE_DIR = { value = \".\", relative = true }\n",
-        )?;
+        add_files(&patches.join("workspace"), dir.directory())?;
         fs::copy(dir.path("analyzed-ra/Cargo.lock")?, dir.path("Cargo.lock")?)?;
         if !Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
             .args(["update", "--workspace"])
